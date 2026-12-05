@@ -2,6 +2,7 @@ package collect
 
 import (
 	"fmt"
+	"path/filepath"
 
 	"github.com/aws/eks-node-monitoring-agent/pkg/log_collector/aws"
 )
@@ -14,7 +15,7 @@ func (i *Instance) Collect(acc *Accessor) error {
 		return nil
 	}
 
-	if err := acc.CopyFile("/var/lib/cloud/data/instance-id", "system/instance-id.txt"); err == nil {
+	if err := acc.CopyFile(filepath.Join(acc.cfg.Root, "/var/lib/cloud/data/instance-id"), "system/instance-id.txt"); err == nil {
 		return nil
 	}
 	// fallback to IMDS if unable to copy from the instance FS
