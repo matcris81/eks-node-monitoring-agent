@@ -91,8 +91,11 @@ func (m *runtimeMonitor) Register(ctx context.Context, mgr monitor.Manager) erro
 		go handler.Start(ctx)
 	}
 
-	containerdHandler := util.NewChannelHandler(func(time.Time) error { return m.handleContainerd() }, util.TimeTickWithJitterContext(ctx, containerdDeprecationInterval))
-	go containerdHandler.Start(ctx)
+	// the deprecation check reads containerd's state through ctr.
+	if !slices.Contains(rtCtx.Tags(), config.CRIO) {
+		containerdHandler := util.NewChannelHandler(func(time.Time) error { return m.handleContainerd() }, util.TimeTickWithJitterContext(ctx, containerdDeprecationInterval))
+		go containerdHandler.Start(ctx)
+	}
 
 	if !slices.Contains(rtCtx.Tags(), config.Bottlerocket) || slices.Contains(rtCtx.Tags(), config.EKSAuto) {
 		handler := util.NewChannelHandler(func(time.Time) error { return m.handleSystemdServices() }, util.TimeTickWithJitterContext(ctx, 5*time.Minute))
