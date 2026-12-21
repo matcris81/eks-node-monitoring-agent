@@ -4,11 +4,16 @@
 # Run:   docker run --privileged eks-node-monitoring-agent
 
 # =============================================================================
-# Stage 1: Amazon Linux builder for systemd libraries
+# Stage 1: builder for systemd libraries
 # =============================================================================
-FROM public.ecr.aws/amazonlinux/amazonlinux:2023 AS systemd-builder
+# The agent reads the host journal through this image's libsystemd, not the
+# host's. AL2023 builds systemd without zstd, while journald on AL2027 and
+# RHEL 10 writes zstd-compressed journal files, which a libsystemd without zstd
+# skips without an error. UBI 9 ships the same systemd version (252) built with
+# zstd, against the same glibc (2.34) as the runtime base.
+FROM registry.access.redhat.com/ubi9/ubi AS systemd-builder
 
-RUN dnf install -y systemd-devel && \
+RUN dnf install -y systemd-libs && \
     dnf clean all
 
 # =============================================================================
