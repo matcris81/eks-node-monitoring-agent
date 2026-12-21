@@ -8,8 +8,30 @@
 # =============================================================================
 FROM public.ecr.aws/amazonlinux/amazonlinux:2023 AS systemd-builder
 
-RUN dnf install -y systemd-devel && \
-    dnf clean all
+# The agent reads the host journal through this image's libsystemd, not the
+# host's. AL2023 builds systemd without zstd, while journald on AL2027 and
+# RHEL 10 writes zstd-compressed journal files. A libsystemd without zstd skips
+# those files without an error, so every journal-based monitor stops firing.
+# Rebuild AL2023's own libsystemd from its signed source package, with the
+# distribution's build flags and zstd enabled, over the packaged copy. It still
+# reads the XZ-compressed journals that AL2023 writes.
+RUN dnf install -y dnf-plugins-core rpm-build gcc meson ninja-build gperf \
+        libcap-devel libmount-devel libzstd-devel xz-devel python3-jinja2 && \
+    cd /tmp && \
+    dnf download --source systemd && \
+    rpm -K systemd-*.src.rpm && \
+    rpm -i systemd-*.src.rpm && \
+    rpmbuild -bp --nodeps ~/rpmbuild/SPECS/systemd.spec && \
+    cd ~/rpmbuild/BUILD/systemd-stable-* && \
+    eval "$(rpm --eval '%set_build_flags')" && \
+    meson setup /tmp/build --buildtype=plain -Dmode=release \
+        -Dzstd=true -Dxz=true -Dlz4=false -Dgcrypt=false && \
+    meson compile -C /tmp/build systemd:shared_library && \
+    lib=$(readlink -f /usr/lib64/libsystemd.so.0) && \
+    install -m 0755 "/tmp/build/$(basename "$lib")" "$lib" && \
+    strip --strip-unneeded "$lib" && \
+    readelf -d "$lib" | grep -q 'libzstd\.so' && \
+    dnf clean all && rm -rf /tmp/build /tmp/systemd-*.src.rpm ~/rpmbuild
 
 # =============================================================================
 # Stage 2: DCGM builder for GPU monitoring libraries and the DCGM host engine
